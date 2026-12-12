@@ -4,7 +4,11 @@ local Http = game:GetService("HttpService")
 local WS = game:GetService("Workspace")
 local RS = game:GetService("ReplicatedStorage")
 local CG = game:GetService("CoreGui")
-local RunSvc = game:FindFirstChildOfClass("RunService") or game:GetService("RunService")
+
+local okRun, svcRun = pcall(function()
+	return game:FindFirstChildOfClass("RunService") or game:GetService("RunService")
+end)
+local RunSvc = okRun and svcRun or nil
 
 local plr = Players.LocalPlayer
 if not plr then return end
@@ -36,7 +40,7 @@ local espFolder = Instance.new("Folder")
 espFolder.Name = "EspOverlay"
 espFolder.Parent = gui
 
--- Palet Yozakura (Malam Gelap + Sakura Pink + Ivory)
+-- Palet Yozakura + Warna Peran (Criminal Merah, Polisi Biru, Warga Putih)
 local COL = {
 	bgMain = Color3.fromRGB(16, 13, 21),
 	bgCard = Color3.fromRGB(27, 20, 33),
@@ -49,11 +53,11 @@ local COL = {
 	on = Color3.fromRGB(34, 197, 94),
 	pinkAccent = Color3.fromRGB(219, 112, 165),
 	red = Color3.fromRGB(225, 29, 72),
-	crim = Color3.fromRGB(255, 55, 85),
-	pol = Color3.fromRGB(56, 165, 255),
-	civ = Color3.fromRGB(255, 255, 255),
-	knock = Color3.fromRGB(168, 162, 178),
-	outline = Color3.fromRGB(14, 10, 18),
+	crim = Color3.fromRGB(248, 113, 113),
+	pol = Color3.fromRGB(96, 165, 250),
+	civ = Color3.fromRGB(244, 246, 250),
+	knock = Color3.fromRGB(148, 163, 184),
+	outline = Color3.fromRGB(12, 14, 20),
 	hpHi = Color3.fromRGB(74, 222, 128),
 	hpMid = Color3.fromRGB(251, 191, 36),
 	hpLo = Color3.fromRGB(244, 63, 94),
@@ -87,8 +91,6 @@ local ST = {
 	hookMsg = "Silent Hook: Idle",
 	zone = nil,
 	jitter = false,
-	lastSpeed = "",
-	lastAim = "",
 }
 
 local CACHE = {
@@ -333,7 +335,7 @@ speedLbl.TextXAlignment = Enum.TextXAlignment.Right
 speedLbl.ZIndex = 13
 speedLbl.Parent = header
 
-local BY, CW, CGAP = 66, 242, 12
+local BY, CW = 66, 242
 local C1, C2 = 8, 8 + 242 + 12
 local C3 = C2 + 242 + 12
 
@@ -714,90 +716,153 @@ local function loadCfg()
 	setAimY(ST.aimY)
 end
 
-local ROLE_KEYS = { "Team", "TeamName", "Role", "Job", "Class", "Faction", "Side", "Wanted", "Criminal", "IsCriminal", "Police", "IsPolice", "Crime", "Bounty" }
-local function classify(txt, col)
-	if typeof(txt) == "BrickColor" then
-		local bn = string.lower(txt.Name)
-		if string.find(bn, "red", 1, true) or string.find(bn, "crimson", 1, true) or string.find(bn, "maroon", 1, true) then return "CRIMINAL" end
-		if string.find(bn, "blue", 1, true) or string.find(bn, "navy", 1, true) or string.find(bn, "cyan", 1, true) then return "POLICE" end
-		if string.find(bn, "white", 1, true) or string.find(bn, "institutional", 1, true) then return "CIVILIAN" end
-		col = txt.Color
+-- Deteksi Peran (diambil dari pola rr.txt: Criminal = Merah, Polisi = Biru, Warga = Putih)
+local ROLE_KEYS = { "Team", "TeamName", "Role", "Job", "Class", "Faction", "Side", "Wanted", "Criminal", "IsCriminal", "Police", "IsPolice" }
+
+local function classifyTextOrColor(textVal, colorVal)
+	if typeof(textVal) == "string" and textVal ~= "" then
+		local low = string.lower(textVal)
+		if string.find(low, "crim", 1, true)
+			or string.find(low, "rob", 1, true)
+			or string.find(low, "thief", 1, true)
+			or string.find(low, "outlaw", 1, true)
+			or string.find(low, "wanted", 1, true)
+			or string.find(low, "penjahat", 1, true)
+			or string.find(low, "pencuri", 1, true)
+			or string.find(low, "maling", 1, true)
+			or string.find(low, "red", 1, true)
+		then
+			return "CRIMINAL"
+		end
+		if string.find(low, "pol", 1, true)
+			or string.find(low, "cop", 1, true)
+			or string.find(low, "sheriff", 1, true)
+			or string.find(low, "swat", 1, true)
+			or string.find(low, "guard", 1, true)
+			or string.find(low, "blue", 1, true)
+		then
+			return "POLICE"
+		end
+		if string.find(low, "civ", 1, true)
+			or string.find(low, "cit", 1, true)
+			or string.find(low, "warga", 1, true)
+			or string.find(low, "neutral", 1, true)
+			or string.find(low, "white", 1, true)
+			or string.find(low, "default", 1, true)
+		then
+			return "CIVILIAN"
+		end
 	end
-	if typeof(txt) == "string" and txt ~= "" then
-		local s = string.lower(txt)
-		if string.find(s, "crim", 1, true) or string.find(s, "rob", 1, true) or string.find(s, "thief", 1, true) or string.find(s, "bandit", 1, true) or string.find(s, "gang", 1, true) or string.find(s, "outlaw", 1, true) or string.find(s, "want", 1, true) or string.find(s, "penjahat", 1, true) or string.find(s, "pencuri", 1, true) or string.find(s, "perampok", 1, true) or string.find(s, "maling", 1, true) or string.find(s, "red", 1, true) then return "CRIMINAL" end
-		if string.find(s, "pol", 1, true) or string.find(s, "cop", 1, true) or string.find(s, "swat", 1, true) or string.find(s, "sheriff", 1, true) or string.find(s, "guard", 1, true) or string.find(s, "officer", 1, true) or string.find(s, "blue", 1, true) then return "POLICE" end
-		if string.find(s, "civ", 1, true) or string.find(s, "cit", 1, true) or string.find(s, "warga", 1, true) or string.find(s, "innocent", 1, true) or string.find(s, "resident", 1, true) or string.find(s, "public", 1, true) or string.find(s, "white", 1, true) then return "CIVILIAN" end
+
+	if typeof(colorVal) == "Color3" then
+		local r, g, b = colorVal.R, colorVal.G, colorVal.B
+		if r > 0.55 and g < 0.35 and b < 0.35 then
+			return "CRIMINAL"
+		elseif b > 0.55 and r < 0.45 then
+			return "POLICE"
+		elseif r > 0.75 and g > 0.75 and b > 0.75 then
+			return "CIVILIAN"
+		end
 	end
-	if typeof(col) == "Color3" then
-		if col.R > 0.52 and col.G < 0.42 and col.B < 0.42 then return "CRIMINAL" end
-		if col.B > 0.52 and col.R < 0.48 then return "POLICE" end
-		if col.R > 0.72 and col.G > 0.72 and col.B > 0.72 then return "CIVILIAN" end
-	end
+
 	return nil
 end
 
-local function checkRoleObj(obj, cur)
-	if not obj or cur ~= "CIVILIAN" then return cur end
-	for _, k in ipairs(ROLE_KEYS) do
-		local a = obj:GetAttribute(k)
-		local r
-		if a == true then
-			r = string.find(string.lower(k), "pol", 1, true) and "POLICE" or "CRIMINAL"
-		else
-			r = classify(a, nil)
+local function computePlayerSideUncached(p, char)
+	if p and p.Team then
+		local byTeamName = classifyTextOrColor(p.Team.Name, nil)
+		if byTeamName then
+			return byTeamName
 		end
-		if r then return r end
-
-		local ch = obj:FindFirstChild(k)
-		if ch then
-			local cr
-			if ch:IsA("StringValue") then
-				cr = classify(ch.Value, nil)
-			elseif ch:IsA("Color3Value") then
-				cr = classify(nil, ch.Value)
-			elseif ch:IsA("BrickColorValue") then
-				cr = classify(ch.Value, nil)
-			elseif ch:IsA("BoolValue") and ch.Value then
-				cr = string.find(string.lower(k), "pol", 1, true) and "POLICE" or "CRIMINAL"
-			elseif (ch:IsA("IntValue") or ch:IsA("NumberValue")) and ch.Value > 0 then
-				if string.find(string.lower(k), "want", 1, true) or string.find(string.lower(k), "crim", 1, true) then
-					cr = "CRIMINAL"
-				end
+		if p.Team.TeamColor then
+			local byTeamCol = classifyTextOrColor(p.Team.TeamColor.Name, p.Team.TeamColor.Color)
+			if byTeamCol then
+				return byTeamCol
 			end
-			if cr then return cr end
 		end
 	end
-	return cur
+
+	for _, container in ipairs({ p, char }) do
+		if container then
+			for _, key in ipairs(ROLE_KEYS) do
+				local attr = container:GetAttribute(key)
+				if attr == true then
+					local kLow = string.lower(key)
+					if string.find(kLow, "crim", 1, true) or string.find(kLow, "want", 1, true) then
+						return "CRIMINAL"
+					elseif string.find(kLow, "pol", 1, true) then
+						return "POLICE"
+					end
+				else
+					local roleFromAttr = classifyTextOrColor(attr, nil)
+					if roleFromAttr then
+						return roleFromAttr
+					end
+				end
+
+				local child = container:FindFirstChild(key)
+				if child then
+					if child:IsA("StringValue") then
+						local r = classifyTextOrColor(child.Value, nil)
+						if r then return r end
+					elseif child:IsA("BoolValue") and child.Value == true then
+						local kLow = string.lower(key)
+						if string.find(kLow, "crim", 1, true) or string.find(kLow, "want", 1, true) then
+							return "CRIMINAL"
+						elseif string.find(kLow, "pol", 1, true) then
+							return "POLICE"
+						end
+					elseif child:IsA("Color3Value") then
+						local r = classifyTextOrColor(nil, child.Value)
+						if r then return r end
+					elseif child:IsA("BrickColorValue") then
+						local r = classifyTextOrColor(child.Value.Name, child.Value.Color)
+						if r then return r end
+					end
+				end
+			end
+		end
+	end
+
+	if char then
+		local head = char:FindFirstChild("Head")
+		for _, rootObj in ipairs({ char, head }) do
+			if rootObj then
+				for _, child in ipairs(rootObj:GetChildren()) do
+					if child:IsA("Highlight") and child.Enabled then
+						local rHigh = classifyTextOrColor(nil, child.FillColor) or classifyTextOrColor(nil, child.OutlineColor)
+						if rHigh then return rHigh end
+					elseif child:IsA("BillboardGui") then
+						for _, guiChild in ipairs(child:GetChildren()) do
+							if guiChild:IsA("TextLabel") and guiChild.Visible and guiChild.Text ~= "" then
+								local rText = classifyTextOrColor(guiChild.Text, nil)
+								if rText then return rText end
+								local rCol = classifyTextOrColor(nil, guiChild.TextColor3)
+								if rCol then return rCol end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return "CIVILIAN"
 end
 
 local function getSide(p, char, now)
 	local c = CACHE.side[p]
 	if c and c.exp > now and c.char == char then return c.side end
-	local side = "CIVILIAN"
-	if p and p.Team then
-		side = classify(p.Team.Name, nil)
-			or (p.Team.TeamColor and classify(p.Team.TeamColor, nil))
-			or side
-	end
-	side = checkRoleObj(p, side)
-	side = checkRoleObj(char, side)
-	if side == "CIVILIAN" and p then
-		local ls = p:FindFirstChild("leaderstats")
-		if ls then
-			for _, v in ipairs(ls:GetChildren()) do
-				if v:IsA("ValueBase") then
-					local lr = classify(tostring(v.Value), typeof(v.Value) == "Color3" and v.Value or nil) or classify(v.Name, nil)
-					if lr then side = lr; break end
-				end
-			end
-		end
-	end
+	local side = computePlayerSideUncached(p, char)
 	CACHE.side[p] = { side = side, char = char, exp = now + 0.35 }
 	return side
 end
 
-local function sideCol(s) return s == "CRIMINAL" and COL.crim or (s == "POLICE" and COL.pol or COL.civ) end
+local function sideCol(s)
+	if s == "CRIMINAL" then return COL.crim end
+	if s == "POLICE" then return COL.pol end
+	return COL.civ
+end
 
 local function isAlly(p, char)
 	if not p or p == plr then return true end
@@ -1115,7 +1180,7 @@ UIS.InputEnded:Connect(function(inp)
 end)
 
 local accT, accU, accV = 0, 0, 0
-RunSvc.RenderStepped:Connect(function(dt)
+local function onRenderStep(dt)
 	local cam = WS.CurrentCamera; local now = os.clock(); accT += dt
 	if accT >= 0.015 then
 		local sd = accT; accT = 0
@@ -1162,9 +1227,9 @@ RunSvc.RenderStepped:Connect(function(dt)
 			speedLbl.Text = string.format("Speed: %d | Mult: %.2fx", math.floor(math.sqrt((v.X * v.X) + (v.Z * v.Z)) + 0.5), ST.mult)
 		end
 	end
-end)
+end
 
-RunSvc.Heartbeat:Connect(function(dt)
+local function onHeartbeatStep(dt)
 	local c = plr.Character; local h = c and c:FindFirstChildOfClass("Humanoid"); local r = c and c:FindFirstChild("HumanoidRootPart")
 	if ST.antiLock and c then stepAntiLock(c, r, h) end
 	if ST.noclip and c then stepNoclip(c) end
@@ -1185,7 +1250,22 @@ RunSvc.Heartbeat:Connect(function(dt)
 			r.AssemblyLinearVelocity = Vector3.new(lerpNum(cv.X, (md.X / mag) * b * ST.mult, a), cv.Y, lerpNum(cv.Z, (md.Z / mag) * b * ST.mult, a))
 		end
 	end
-end)
+end
+
+if RunSvc then
+	pcall(function()
+		if typeof(RunSvc.RenderStepped) == "RBXScriptSignal" then
+			RunSvc.RenderStepped:Connect(function(dt) pcall(onRenderStep, dt) end)
+		end
+	end)
+	pcall(function()
+		if typeof(RunSvc.Heartbeat) == "RBXScriptSignal" then
+			RunSvc.Heartbeat:Connect(function(dt) pcall(onHeartbeatStep, dt) end)
+		end
+	end)
+else
+	noteLbl.Text = "RunService tidak terbaca; coba Run ulang."
+end
 
 loadCfg(); refreshBtns()
 if ST.antiLock then local c = plr.Character; stepAntiLock(c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")) end
@@ -1194,3 +1274,4 @@ if ST.noclip then stepNoclip(plr.Character) end
 if ST.vehNoclip then stepVeh(plr.Character) end
 if ST.vehBulletPass then applyVehPass(true) end
 if ST.dmg50 then applyDmg50(true) end
+pcall(onRenderStep, 0.016)
