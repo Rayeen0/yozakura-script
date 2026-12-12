@@ -97,6 +97,8 @@ local CACHE = {
 	noclipParts = {},
 	vehOrig = setmetatable({}, { __mode = "k" }),
 	vehPass = setmetatable({}, { __mode = "k" }),
+	vehPassList = {},
+	vehPassScanAt = 0,
 	vehParts = {},
 	dmgOrig = {},
 	hooks = {},
@@ -498,25 +500,51 @@ local function restoreVehPass()
 		end
 		CACHE.vehPass[p] = nil
 	end
+	table.clear(CACHE.vehPassList)
+	CACHE.vehPassScanAt = 0
 end
 
-local function applyVehPass(on)
-	if not on then restoreVehPass(); return end
-	for _, m in ipairs(WS:GetDescendants()) do
+local function scanVehPassParts()
+	table.clear(CACHE.vehPassList)
+	local added = 0
+	for _, m in ipairs(WS:GetChildren()) do
 		if isVehModel(m) then
 			for _, o in ipairs(m:GetDescendants()) do
 				if o:IsA("BasePart") and not (o.Parent and o.Parent:FindFirstChildOfClass("Humanoid")) then
 					if CACHE.vehPass[o] == nil then
 						CACHE.vehPass[o] = { o.CanCollide, o.CanQuery }
 					end
-					if o.CanCollide or o.CanQuery then
-						pcall(function()
-							o.CanCollide = false
-							o.CanQuery = false
-						end)
-					end
+					table.insert(CACHE.vehPassList, o)
+					added += 1
+					if added >= 600 then return end
 				end
 			end
+		end
+	end
+end
+
+local function applyVehPass(on, forceScan)
+	if not on then
+		restoreVehPass()
+		return
+	end
+	local now = os.clock()
+	if forceScan or #CACHE.vehPassList == 0 or (now - CACHE.vehPassScanAt) >= 2.5 then
+		CACHE.vehPassScanAt = now
+		scanVehPassParts()
+	end
+	for i = #CACHE.vehPassList, 1, -1 do
+		local o = CACHE.vehPassList[i]
+		if o and o.Parent then
+			if o.CanCollide or o.CanQuery then
+				pcall(function()
+					o.CanCollide = false
+					o.CanQuery = false
+				end)
+			end
+		else
+			CACHE.vehPass[o] = nil
+			table.remove(CACHE.vehPassList, i)
 		end
 	end
 end
@@ -716,7 +744,7 @@ local function loadCfg()
 	setAimY(ST.aimY)
 end
 
--- Deteksi Peran (diambil dari pola rr.txt: Criminal = Merah, Polisi = Biru, Warga = Putih)
+-- Deteksi Peran: Criminal = Merah, Polisi = Biru, Warga = Putih
 local ROLE_KEYS = { "Team", "TeamName", "Role", "Job", "Class", "Faction", "Side", "Wanted", "Criminal", "IsCriminal", "Police", "IsPolice" }
 
 local function classifyTextOrColor(textVal, colorVal)
@@ -1128,7 +1156,7 @@ onClick(mulBtn, function() ST.mult = math.floor((math.min(ST.mult * 1.25, 3.0) *
 onClick(resetBtn, function() ST.mult = 1.0; saveCfg(false) end)
 onClick(noclipBtn, function() ST.noclip = not ST.noclip; if not ST.noclip then restoreNoclip() else stepNoclip(plr.Character) end; refreshBtns(); saveCfg(false) end)
 onClick(vehNoclipBtn, function() ST.vehNoclip = not ST.vehNoclip; if not ST.vehNoclip then restoreVeh() else stepVeh(plr.Character) end; refreshBtns(); saveCfg(false) end)
-onClick(vehPassBtn, function() ST.vehBulletPass = not ST.vehBulletPass; applyVehPass(ST.vehBulletPass); refreshBtns(); saveCfg(false) end)
+onClick(vehPassBtn, function() ST.vehBulletPass = not ST.vehBulletPass; applyVehPass(ST.vehBulletPass, true); refreshBtns(); saveCfg(false) end)
 onClick(dmg50Btn, function() ST.dmg50 = not ST.dmg50; applyDmg50(ST.dmg50); refreshBtns(); saveCfg(false) end)
 onClick(antiLockBtn, function() ST.antiLock = not ST.antiLock; local c = plr.Character; if ST.antiLock then stepAntiLock(c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")) else clearAntiLock(c) end; refreshBtns(); saveCfg(false) end)
 onClick(aimBtn, function() ST.aim = not ST.aim; if not ST.aim then ST.lockedPlr, ST.aimPt = nil, nil end; refreshBtns(); saveCfg(false) end)
@@ -1234,9 +1262,9 @@ local function onHeartbeatStep(dt)
 	if ST.antiLock and c then stepAntiLock(c, r, h) end
 	if ST.noclip and c then stepNoclip(c) end
 	accV += dt
-	if accV >= 0.6 then
+	if accV >= 2.5 then
 		accV = 0
-		if ST.vehBulletPass then applyVehPass(true) end
+		if ST.vehBulletPass then applyVehPass(true, false) end
 	end
 	local m = ST.vehNoclip and c and stepVeh(c) or nil
 	if not ST.vehNoclip and next(CACHE.vehOrig) ~= nil then restoreVeh() end
@@ -1272,6 +1300,6 @@ if ST.antiLock then local c = plr.Character; stepAntiLock(c, c and c:FindFirstCh
 if ST.silent then scanSilent() end
 if ST.noclip then stepNoclip(plr.Character) end
 if ST.vehNoclip then stepVeh(plr.Character) end
-if ST.vehBulletPass then applyVehPass(true) end
+if ST.vehBulletPass then applyVehPass(true, true) end
 if ST.dmg50 then applyDmg50(true) end
 pcall(onRenderStep, 0.016)
